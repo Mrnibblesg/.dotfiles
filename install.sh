@@ -28,28 +28,41 @@ contains() {
 install_config() {
     local config=$1
     local dest_dir=$2
-    # Recurse through the given config.
-    # If a file or directory isn't in the XDG_SPEC_DIRS, we know we should symlink it and to skip its insides (if it's a dir).
-    # If anything already exists there and it's not a symlink back to the same config, we skip it.
+
+    # CHECK 2: only needs $dest_dir, so it runs once per call, before the loop
+    if [[ $(readlink -f "$dest_dir") == "$script_path"/* ]]; then
+        echo "Error: $dest_dir is actually inside $script_path. Stopping."
+        exit 1
+    fi
+
     for item in "$config"/*; do
-        local name=$(basename $item)
+        local name=$(basename "$item")
         local dest_item=$dest_dir/$name
-        if [[ -d $dest_item ]] && contains $dest_item ${XDG_SPEC_DIRS[@]}; then
-            install_config $item $dest_item
+
+        if [[ -d $dest_item ]] && contains "$dest_item" "${XDG_SPEC_DIRS[@]}"; then
+            install_config "$item" "$dest_item"
             continue
         fi
-        # It's a file we should place/replace.
-        if [[ -e $dest_item ]]; then
-            if [[ -L $dest_item && $(readlink -f "$dest_item") == "$script_path"/* ]]; then
-                continue
-            fi
-            # Don't do anything if this is one of our own links.
-            local file_backup="${backup_path}${name}-${timestamp}"
-            mv -f "$dest_item" $file_backup
-            echo "$dest_item already exists. Backing up to $file_backup"
+
+        # CHECK 1: needs $item and $dest_item, so it runs inside the loop
+        if [[ $dest_item -ef $item ]]; then
+            echo "$dest_item already installed, skipping"
+            continue
         fi
+
+        # Exists in any form, including a dangling link
+        if [[ -e $dest_item || -L $dest_item ]]; then
+            if [[ $backup == y ]]; then
+                local file_backup="${backup_path}${name}-${timestamp}"
+                mv -f "$dest_item" "$file_backup"
+                echo "Backed up $dest_item to $file_backup"
+            elif [[ -d $dest_item && ! -L $dest_item ]]; then
+                rm -rf -- "$dest_item"   # real directory: ln can't replace it
+            fi
+        fi
+
+        ln -fns "$item" "$dest_item"
         echo "Symlinked $dest_item to $item"
-        ln -fns $item $dest_item
     done
 }
 
@@ -66,6 +79,7 @@ else
         echo "Input not recognized. Install cancelled."
         exit 1
     fi
+    mkdir -p $HOME/.config
 
     # Verify installation
     read -p "Configs will be based in "$HOME". Proceed? (Y/n) " resp
@@ -73,16 +87,16 @@ else
         echo "Install cancelled."
         exit 1
     fi
+    
 
     backup=
     read -p "Make backup of existing configs before install? (Y/n) " backup
     if [[ $backup != "n" && $backup != "N" ]]; then
         backup="y"
         echo Necessary backups will be moved to $backup_path
+        mkdir -p $backup_path
     fi
 
-    # look at using mv -ft instead for backups
-    # For recursively listing every file's path in a dir, use find (dir). It'll be clean
     for config in "$script_path/configs/"*; do
         conf_name=$(basename $config)
         
@@ -92,6 +106,7 @@ else
                 continue
             fi
         fi
+        echo About to install "$config" into "$HOME"
         install_config "$config" "$HOME"
         echo Loaded "$conf_name"
     done
@@ -103,7 +118,6 @@ fi
 read -p "Install themes? (Y/n) " theme_resp
 if [[ $theme_resp == "n" || $theme_resp == "N" ]]; then
     echo "Skipping themes."
-    exit 0
 else
 
     plasma_theme_path="$script_path/themes/plasma"

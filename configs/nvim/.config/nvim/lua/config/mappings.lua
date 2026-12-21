@@ -21,6 +21,9 @@ vim.keymap.set('n', '<right>', '<cmd>echo "Use l to move!"<CR>')
 vim.keymap.set('n', '<up>', '<cmd>echo "Use k to move!"<CR>')
 vim.keymap.set('n', '<down>', '<cmd>echo "Use j to move!"<CR>')
 
+--Tab left/right
+vim.keymap.set('n', '<C-Left>', ':tabprevious<CR>', {noremap=true, silent=true})
+vim.keymap.set('n', '<C-Right>', ':tabnext<CR>', {noremap=true, silent=true})
 
 --Diagnostics
 vim.keymap.set('n', '<leader>dd', vim.lsp.buf.definition)
